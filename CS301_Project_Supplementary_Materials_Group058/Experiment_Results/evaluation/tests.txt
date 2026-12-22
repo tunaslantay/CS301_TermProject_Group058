@@ -24,6 +24,6 @@ test_seed_uniqueness (test_results.Results.test_seed_uniqueness) ... ok
 test_timing (test_results.Results.test_timing) ... ok
 
 ----------------------------------------------------------------------
-Ran 24 tests in 6.839s
+Ran 24 tests in 6.722s
 
 OK

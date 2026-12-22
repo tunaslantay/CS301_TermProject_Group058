@@ -1,0 +1,3 @@
+Command: python3 replay.py evaluation --jobs 4
+Confirmed 3520 areas and vertex sets on 1760 paired inputs.
+These checks replayed the supplied seeds without recording execution times.

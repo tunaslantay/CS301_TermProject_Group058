@@ -8,6 +8,10 @@ from math import log, exp
 from statistics import stdev, mean, median, linear_regression, correlation
 from pathlib import Path
 from reportlab.pdfgen.canvas import Canvas
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from decimal import Decimal
+from unicodedata import normalize
 from reportlab.lib.utils import simpleSplit
 from reportlab.lib.colors import HexColor
 
@@ -42,9 +46,17 @@ def coverage_pct(row, branch=False):
     return f'{numerator/denominator:.1%}'
 
 
-names = os.getenv('CS301_NAMES','Person1, Person2, Person3')
+names = normalize('NFC', os.getenv('CS301_NAMES','Person1, Person2, Person3'))
 ink, teal, orange = '#122E46', '#00786D', '#BC4B25'
-bold, normal = 'Helvetica-Bold', 'Helvetica'
+bold, normal = 'LiberationSans-Bold', 'LiberationSans-Regular'
+for font in (bold, normal):
+    font_file = Path(__file__).with_name('fonts') / (font + '.ttf')
+    pdfmetrics.registerFont(TTFont(font, str(font_file)))
+
+
+def format_area(value):
+    # CSV values are integer or half-integer areas. Preserve the exact fraction.
+    return f'{Decimal(str(value)):,f}'.removesuffix('.0')
 
 
 def rows(name):
@@ -211,7 +223,7 @@ def drawing(kind):
         color = [orange,teal][j]
         if kind=='pair':
             coords=[(20+j*240+a*.002,20+b*.002) for a,b in case[key]]
-            caption=key.capitalize()+f' area {float(worst[key]):,.0f}'
+            caption=key.capitalize()+f' area {format_area(worst[key])}'
         elif kind=='square':
             order = 'ABCDE' if not j else 'ABECD'
             pts = dict(zip('ABCDE',[(0,0),(4,0),(4,4),(0,4),(1,2)]))
@@ -352,7 +364,7 @@ def table(headers,body):
 
 start('Report',595,842)
 page('Minimum Area Polygonization')
-label(52,cursor,names,13,bold)
+label(52,cursor,names,min(13,490/c.stringWidth(names,bold,1)),bold)
 cursor-=40
 section('1.1    Problem overview','A polygonization visits every input point once and closes the cycle. Only consecutive edges may meet, and only at their common endpoint. We allow straight continuation through a vertex. We require at least three distinct integer pairs, no duplicates and at least one noncollinear triple.')
 section('1.2    Decision problem','Given points P and a rational threshold K, does any simple cycle on P enclose area at most K?')
@@ -480,6 +492,10 @@ section('Why use batches?','Independently generated inputs do not make successiv
 section('Batch confidence intervals',f'Average every {BATCH} consecutive blocks within each series to reduce short-term dependence. With r = {blocks//BATCH} batch means, sample standard deviation s and overall mean a, use b = {CRITICAL[blocks]} s / sqrt(r). The multiplier rounds up the two-sided 95% Student critical value with {blocks//BATCH-1} degrees of freedom. Report [a - b, a + b] and require b/a below {PRECISION}.')
 section('Stopping rule and assumptions',f'We checked {min(CRITICAL)} blocks and used {blocks} for the final estimates. Two planned 95% checks give at least 90% nominal coverage per series by the union bound under the model. This is not simultaneous coverage across all sizes. The largest observed absolute lag-one correlation of batch means was {lag:.2f}. Batching reduces but cannot rule out dependence. The intervals assume approximately independent, nearly normal batch means.')
 section('Sensitivity to dependence',f'As a diagnostic, regrouping the same records into batches of eight and sixteen gives maximum relative half-widths of {sensitivity(8):.2%} and {sensitivity(16):.2%}, respectively, using 95% Student intervals. These checks use the same observations and are not independent replications.')
+section('Execution environment','The benchmark ran one solver at a time in a single Python thread. We timed the solver call only. Verification workers replayed saved inputs separately and did not contribute timings.')
+host = results/'verification_host.txt'
+if host.exists():
+    section('Hardware observed during verification',host.read_text().strip())
 section('Which measurements count?',f'The final run includes the first {min(CRITICAL)} blocks once. Seeds encode the study, size and trial in separate 32-bit fields. Only paired solvers share a seed.')
 c.showPage()
 page('5    Intervals from batch means')
@@ -535,7 +551,7 @@ section('A separate exact check','The production solver enumerates permutations.
 section('Independence of the evaluation','The fresh uniform and structured samples use different seed domains from earlier development runs. Each size and trial has a unique seed. Reusing the same sets for both solvers is deliberate. Results on these samples do not guarantee accuracy on unrelated distributions.')
 c.showPage()
 page('6–7    A failure case and validation')
-section('6.6    Largest uniform baseline gap',f'Seed {case["seed"]} has an optimum of {float(worst["exact"]):,.0f} square units. The baseline gap of {float(worst["baseline_gap"]):.2f}% falls to {float(worst["improved_gap"]):.2f}% after local search. Both diagrams use identical axes and the same points.')
+section('6.6    Largest uniform baseline gap',f'Seed {case["seed"]} has an optimum of {format_area(worst["exact"])} square units. The baseline gap of {float(worst["baseline_gap"]):.2f}% falls to {float(worst["improved_gap"]):.2f}% after local search. Both diagrams use identical axes and the same points.')
 exhibit('pair',55,cursor-210,.96)
 cursor-=236
 section('7    Functional testing','Boundary tests cover the minimum feasible size and invalid input classes. Known optima test the exact solver. We compare local checks with full validation and test the chain algorithm against exhaustive window selection.')
@@ -567,6 +583,7 @@ page('8    Discussion')
 section('When quality matters',f'At {sizes[-1]} points local search reached {gaps["improved"][sizes[-1]].count(0)} of {count} uniform optima. A better cycle may require a longer reversal or a temporary increase in area. Use exhaustive search when a certificate of optimality matters.')
 section('What the speed cost buys',f'At {ns[-1]:,} points the mean increased from {old:.2f} to {last:.2f} ms. The mean area reduction was {mean(reductions[ns[-1]]):.2f}%. These are paired measurements of speed and area. The chain algorithm optimizes disjoint swaps on one sweep ordering, not arbitrary permutations.')
 section('Limits and next experiment','The switch to chain optimization changes the available moves abruptly. A future experiment could vary this cutoff while holding the inputs fixed. The timing study uses one machine, and the structured tests have small samples. There is no proven approximation ratio.')
+section('How the fitted models differ',f'{winner} gives the lowest root mean squared error in milliseconds. Large inputs dominate this score. {relative_winner} gives the lowest mean absolute percentage error. That metric gives each input size equal weight. Both scores describe the measured range.')
 section('Reading the evidence','Raw and batched timing intervals answer the same question under different assumptions. Exact comparisons establish gaps only on small inputs. The large-instance percentages instead describe savings over the sweep baseline.')
 c.showPage()
 page('References and reproduction')
@@ -578,7 +595,7 @@ section('[4] Lecture 10, Test Design','Slides 3-8 distinguish functional and per
 section('[5] Lecture 12, Shortest Path Problems','Slides 60-65 illustrate a recurrence over stored subproblems. The chain recurrence here uses a different objective and state.')
 section('[6] Lecture 15, Computational Geometry','Pages 9-21 cover orientation, bounding boxes, segment crossing and boundary conditions.')
 section('[7] Lecture 16, Randomized Algorithms','Slides 15-18 distinguish deterministic and randomized algorithms.')
-section('Reproduction',f'Run {run} contains raw.csv, timing.csv, quality.csv and quality.jsonl. The supplied RUN.md gives demo, validation and reproduction commands. The two heuristic variants share the same geometry routines.')
+section('Reproduction',f'Run {run} contains raw.csv, timing.csv, quality.csv and quality.jsonl. The supplied RUN.md gives demo, validation and reproduction commands. Run replay.py to regenerate every paired input and compare returned areas with the saved data.')
 c.showPage()
 c.save()
 start('Presentation',960,540)
@@ -587,7 +604,7 @@ c.rect(0,0,W,H,fill=1,stroke=0)
 label(60,420,'CS301     GROUP 058',18,bold,'#70DFCD')
 label(60,287,'Minimum Area Polygonization',54,bold,'#FFFFFF')
 label(60,216,'Exact search, directional sweeps and local improvement',25,normal,'#FFFFFF')
-label(60,78,names,18,normal,'#FFFFFF')
+label(60,78,names,min(18,840/c.stringWidth(names,normal,1)),normal,'#FFFFFF')
 c.showPage()
 
 def slide(title,sub,kind,body):
@@ -626,7 +643,7 @@ slide('Large polygons allow many swaps at once',f'Above {LOCAL_LIMIT} points, we
 ('Cost','The scan takes linear time. Eight directional sorts dominate at O(n log n) with standard hashing.')])
 slide('Two compatible swaps beat one larger swap','Each vertex keeps its original number. The diagram shows one chain in a larger polygon.','chain','The largest single swap saves 3.5 square units. Swapping 1 with 2 and 4 with 5 saves 4.5. The two windows share vertex 3 and no edges.')
 slide(f'Local search reached {hits[1]} of {total} optima',f'Each point count has {count} paired comparisons against the exact minimum.','gap',f'The baseline reached {hits[0]} optima. On uniform sets, local search reduced mean excess area from {averages[0]:.1f}% to {averages[1]:.1f}%.')
-slide('Reordering vertices reduces excess area',f'Seed {case["seed"]} produced the largest baseline error.','pair',f'The gap fell from {float(worst["baseline_gap"]):.1f}% to {float(worst["improved_gap"]):.1f}%. The exact area is {float(worst["exact"]):,.0f} square units.')
+slide('Reordering vertices reduces excess area',f'Seed {case["seed"]} produced the largest baseline error.','pair',f'The gap fell from {float(worst["baseline_gap"]):.1f}% to {float(worst["improved_gap"]):.1f}%. The exact area is {format_area(worst["exact"])} square units.')
 slide('How we estimate mean runtime',f'Lecture 10, slides 13-17. Each solver and size has {blocks} timed observations.',None,[
 ('Standard error','The Central Limit Theorem motivates using the sample mean m. Estimate its standard error as sd / sqrt(N).'),
 ('95% interval',f'Use m ± t times the standard error, with t = {example["t"]:.4f} for {blocks-1} degrees of freedom.'),
@@ -635,7 +652,7 @@ slide('How reliable are the timings?',f'We ran {blocks} randomized blocks after 
 ('Pairing','Each block shuffles input sizes and solver order. Both solvers see the same fresh points at each size.'),
 ('Intervals',f'We use {blocks//BATCH} batch means per series and 95% Student intervals at each of two planned checks.'),
 ('Precision',f'Maximum relative half-widths were {direct_max:.2%} for raw calls and {precision:.2%} for batches. Dependence can remain.')])
-slide('Runtime with chain optimization',f'The fit covers {ns[0]} to {ns[-1]:,} points, where we scan both chains.','time',f'{fit}. The {winner.lower()} fit had the smallest error in milliseconds. At {ns[-1]:,} points the solver took {last:.1f} ms versus {old:.1f} ms for sweeps alone.')
+slide('Runtime with chain optimization',f'The fit covers {ns[0]} to {ns[-1]:,} points, where we scan both chains.','time',f'{fit}. {winner} gave the lowest RMSE in milliseconds. {relative_winner} gave the lowest mean absolute percentage error (MAPE).')
 slide('Area savings and runtime cost',f'We compared {blocks} paired results at each large input size.','savings',f'At {ns[-1]:,} points the solver reduced area by {mean(reductions[ns[-1]]):.1f}% on average. It took {last/old:.2f} times as long as the sweep alone.')
 slide('How we checked correctness','The tests cover invalid inputs, known optima and both improvement strategies.',None,[
 ('Geometry','Reject crossings, overlapping edges and duplicate vertices. All 458 feasible small-grid subsets passed.'),

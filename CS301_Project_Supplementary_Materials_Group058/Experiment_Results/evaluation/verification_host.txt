@@ -1,0 +1,1 @@
+The verification host reported a 13th Gen Intel Core i7-13700H, 20 logical CPUs and 15.29 GiB of system RAM (16,036,852 KiB in /proc/meminfo). The original benchmark recorded only OS, architecture and Python version. Its available RAM, CPU load and hardware were not logged at measurement time.

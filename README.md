@@ -42,7 +42,7 @@ The report connects test design and confidence intervals to Lecture 10, dynamic 
 
 - [Measured coverage](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/coverage.txt) covers the solver, measurement code and configuration. The [detailed results](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/coverage.json) separate statements from branch destinations.
 - [Direct Student intervals](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/direct.csv) and [batch intervals](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/timing.csv) use the same recorded timings.
-- To repeat the measurements, follow the coverage commands in [RUN.md](CS301_Project_Supplementary_Materials_Group058/Source_Codes/RUN.md).
+- [Setup, coverage and full replay commands](CS301_Project_Supplementary_Materials_Group058/Source_Codes/RUN.md) use the pinned dependencies in `requirements.txt`. The [full replay](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/replay.txt) confirmed both solver areas and vertex sets across 1,760 inputs.
 
 ## Submission
 
