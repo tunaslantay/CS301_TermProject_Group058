@@ -12,10 +12,12 @@ from reportlab.lib.utils import simpleSplit
 from reportlab.lib.colors import HexColor
 
 from math import sqrt
-from measure import ROOT, CRITICAL, BATCH
+from config import (ROOT, CRITICAL, BATCH, RUN, LOCAL_LIMIT, MAX_LENGTH,
+                    ROUND_FACTOR, SHAPES, SHAPE_SIZE, WARMUPS, PRECISION)
+from math import ceil, floor
 
 root = Path(__file__).resolve().parents[2]
-run = sys.argv[1] if len(sys.argv)>1 else 'paired'
+run = sys.argv[1] if len(sys.argv)>1 else RUN
 if not run.isidentifier():
     raise ValueError(run)
 results = ROOT/run
@@ -39,7 +41,15 @@ def rows(name):
 
 
 times = rows('timing')
-quality = rows('quality')
+all_cases = rows('quality')
+quality = [t for t in all_cases if t['group']=='quality']
+stress = {g:[t for t in all_cases if t['group']==g] for g in SHAPES}
+caps = sum(t['stop']=='round cap' for t in all_cases)
+raw = rows('raw')
+areas = {}
+for row in raw:
+    areas.setdefault((int(row['n']),row['seed']),{})[row['method']] = float(row['area'])
+
 methods = ['baseline','improved']
 data = {name:[r for r in times if r['method']==name] for name in methods}
 sizes = sorted({int(r['n']) for r in quality})
@@ -55,7 +65,7 @@ case = next(d for d in map(json.loads,(results/'quality.jsonl').read_text().spli
 blocks = int(times[0]['samples'])
 precision = max(float(t['relative']) for t in times)
 lag = max(abs(float(t['lag1'])) for t in times)
-if precision >= .1:
+if precision >= PRECISION:
     raise ValueError('Intervals too wide')
 def sensitivity(width):
     # Conservative two-sided 95% t multipliers for the available batch counts.
@@ -71,8 +81,8 @@ def sensitivity(width):
 
 
 environment = (results/'environment.txt').read_text().strip()
-# Restrict scaling comparisons to the constant move budget regime.
-large = [r for r in data['improved'] if int(r['n'])>16]
+# Fit only the chain dynamic programming regime.
+large = [r for r in data['improved'] if int(r['n'])>LOCAL_LIMIT]
 ns = [int(r['n']) for r in large]
 ms = [float(r['mean_ms']) for r in large]
 x,y = [list(map(log,seq)) for seq in (ns,ms)]
@@ -80,14 +90,42 @@ m,k = linear_regression(x,y)
 fit = f'T(n) = {exp(k):.5f} n^{m:.3f} ms'
 last = ms[-1]
 old = float(data['baseline'][-1]['mean_ms'])
+reductions = {n:[100*(1-p['improved']/p['baseline']) for (size,_),p in areas.items()
+                 if size==n] for n in ns}
+ratio = {int(v['n']):float(v['mean_ms'])/float(u['mean_ms'])
+         for u,v in zip(data['baseline'],data['improved'])}
 models = []
 for title,features in [('Linear',ns),('n ln(n)',[n*log(n) for n in ns])]:
     a,b = linear_regression(features,ms)
-    models.append((title,f'{a:.6g} x {b:+.3f}',[a*z+b for z in features]))
+    if a < 0:
+        a,b = 0,mean(ms)
+    elif b < 0:
+        a,b = sum(z*t for z,t in zip(features,ms))/sum(z*z for z in features),0
+    models.append((title,f'{a:.6g} x {b:+.5g}',[a*z+b for z in features]))
 models.append(('Power',fit,[exp(k)*n**m for n in ns]))
 def rmse(pred):
     return sqrt(mean((p-t)**2 for p,t in zip(pred,ms)))
 winner = min(models,key=lambda r:rmse(r[2]))[0]
+def relative(pred):
+    return [100*(p/t-1) for p,t in zip(pred,ms)]
+
+
+def mape(pred):
+    return mean(map(abs,relative(pred)))
+
+
+relative_winner = min(models,key=lambda r:mape(r[2]))[0]
+with (results/'models.csv').open('w', newline='') as out:
+    writer = csv.writer(out,lineterminator='\n')
+    writer.writerow(['model','n','mean_ms','prediction_ms','relative_error_pct'])
+    for title,_,pred in models:
+        for n,t,p,e in zip(ns,ms,pred,relative(pred)):
+            writer.writerow([title,n,t,p,e])
+with (results/'savings.csv').open('w', newline='') as out:
+    writer = csv.writer(out,lineterminator='\n')
+    writer.writerow(['n','pairs','mean_pct','median_pct','time_ratio'])
+    for n,v in reductions.items():
+        writer.writerow([n,len(v),mean(v),median(v),ratio[n]])
 graphs = results/'graphs'
 graphs.mkdir(exist_ok=True)
 def label(x,y,s,size=12,font=normal,color=ink,align='left'):
@@ -107,7 +145,13 @@ def lines(x,y,w,s,size=12):
 def graph(mode):
     runtime = mode == 'time'
     xx = x if runtime else sizes
-    ticks = list(range(-2,9,2)) if runtime else list(range(0,151,30))
+    if runtime:
+        bounds = [log(float(t[key])) for t in large for key in ('lower','upper')]
+        bounds.extend(m*z+k for z in x)
+        ticks = list(range(floor(min(bounds)),ceil(max(bounds))+2,2))
+    else:
+        step = max(1,ceil(max(mean(v) for g in gaps.values() for v in g.values())/5))
+        ticks = [i*step for i in range(6)]
     X = lambda z: 45+395*(z-xx[0])/(xx[-1]-xx[0])
     Y = lambda z: 38+155*(z-ticks[0])/(ticks[-1]-ticks[0])
     label(10,211,'ln(mean ms)' if runtime else 'Mean excess area (%)',11,bold)
@@ -183,18 +227,51 @@ def drawing(kind):
         label(120+j*240,10,caption,11,bold,color,'center')
 
 
+def comparison(kind):
+    residual = kind=='residual'
+    series = ([(name,relative(pred)) for name,_,pred in models] if residual
+              else [('Area reduction',[mean(reductions[n]) for n in ns])])
+    step = max(1,ceil(max(abs(v) for _,vs in series for v in vs)/(2 if residual else 4)))
+    X = lambda i: 52+392*i/(len(ns)-1)
+    Y = lambda v: (112 if residual else 40)+v*36/step
+    label(6,210,'Prediction error (%)' if residual else 'Mean area reduction from baseline (%)',11,bold)
+    for i in range(-2 if residual else 0,3 if residual else 5):
+        label(38,Y(i*step)-3,str(i*step),10,align='right')
+        c.setStrokeColor(HexColor('#99AEB5' if i==0 else '#D3DFE2'))
+        c.line(45,Y(i*step),451,Y(i*step))
+    for i,n in enumerate(ns):
+        label(X(i),23,f'{n:,}',10,align='center')
+    label(245,5,'Point count (equal spacing by size)',10,align='center')
+    for j,(name,values) in enumerate(series):
+        color=[teal,orange,ink][j]
+        c.setFillColor(HexColor(color))
+        c.setStrokeColor(HexColor(color))
+        if residual:
+            label(230+j*81,210,name,10,bold,color)
+        for i,v in enumerate(values):
+            if residual:
+                if i:
+                    c.line(X(i-1),Y(values[i-1]),X(i),Y(v))
+                c.circle(X(i),Y(v),3,fill=1,stroke=0)
+            else:
+                c.rect(X(i)-14,Y(0),28,Y(v)-Y(0),stroke=0,fill=1)
+                label(X(i),Y(v)+6,f'{v:.1f}',10,bold,color,'center')
+
+
 def exhibit(kind,x,y,scale=1):
     c.saveState()
     c.translate(x,y)
     c.scale(scale,scale)
-    if kind in ['pair','sweep','square']:
+    if kind in ['residual','savings']:
+        comparison(kind)
+    elif kind in ['pair','sweep','square']:
         drawing(kind)
     else:
         graph(kind)
     c.restoreState()
 
 
-for kind in ['pair','time','gap','sweep','square']:
+for kind in ['pair','time','gap','sweep','square','residual','savings']:
     W=480
     c=Canvas(str(graphs/(kind+'.pdf')),pagesize=(480,225),invariant=1)
     exhibit(kind,0,0)
@@ -281,17 +358,34 @@ page('2.2    From sweeps to local search')
 exhibit('sweep',57,cursor-190,.96)
 cursor-=226
 section('A horizontal sweep','Sort by horizontal projection from A to B. Travel through 1, 2 and 3 in increasing order, then return through 5 and 4 in decreasing order. The dashed chord only determines the two sides.')
-section('Bounded best improvement','For n up to 16, try every cyclic start and lengths 2 through min(7,n-2). Reverse the segment (2-opt), or for lengths over two move its first vertex to its end. For larger inputs, sample eight starts at floor(i n/8) for i from 0 to 7 and try length two only. This caps large-input work but sacrifices search coverage.')
-code("""P = smallest sweep cycle
-repeat at most 3 times:
+section('Bounded best improvement',f'For n up to {LOCAL_LIMIT}, try every cyclic start and lengths 2 through min({MAX_LENGTH},n-2). Reverse the segment (a 2-opt move [3]), or for lengths above two move its first vertex to its end. The objective here is area. Larger inputs use the chain algorithm on the next page.')
+code(f"""P = smallest sweep cycle
+repeat at most {ROUND_FACTOR}n times:
     best = P
-    for each proposed reversal or relocation of P:
-        if area decreases below best and new edges are valid:
+    for each reversal or relocation of P:
+        if area is below best and new edges are valid:
             best = proposed cycle
-    if best equals P: stop
+    if best equals P: return P, local optimum
     P = best
-return P and its area""")
+return P, round cap""")
 section('Why moves preserve simplicity','Each move permutes vertices. Reversals replace two edges and relocations replace three. Every other undirected edge was already valid. Check each new edge against all edges except itself, including other new edges and adjacent overlap checks. This excludes every new violation. Induction from a simple sweep cycle proves feasibility throughout.')
+c.showPage()
+page('2.2    Optimizing both chains')
+section('Why switch algorithms?',f'With a fixed move length limit, testing every start costs O(n²) per round, up to O(n³) with {ROUND_FACTOR}n rounds. We allow two changes per vertex on average as a safety budget. We chose {LOCAL_LIMIT} to keep this wider search on small instances. This is a tunable engineering choice. We measure both sides of the cutoff.')
+section('Disjoint windows','On each chain of the best sweep, consider every consecutive four vertices a,b,c,d. Swapping b and c keeps both endpoints fixed. Reject the swap if edges ac and bd intersect or either new interior turn is collinear. Use signed triangle areas to calculate the saving in constant time.')
+section('Area calculation','Let C(a,b,c) denote the cross product of b-a and c-a. Let s be the sign of the original shoelace sum. The decrease in twice the area is s times [C(a,b,c) + C(a,c,d) - C(a,c,b) - C(a,b,d)]. Orientation stays fixed because each chain stays on its side and the endpoints stay fixed.')
+section('Dynamic programming','G[i] is the greatest saving through vertex i. The last window is either absent, giving G[i-1], or present, leaving the best prefix through i-3. Windows may share an endpoint. Induction proves optimality among these disjoint swaps only.')
+code("""for each chain in cycle order:
+    initialize G to zeros
+    for i from 3 through the final index:
+        G[i] = G[i-1]
+        if valid and G[i-3] + saving > G[i]:
+            G[i] = G[i-3] + saving
+            mark i
+    backtrack from the end, stepping 3 at a selected
+    swap and 1 otherwise
+join the two chains at their original endpoints""")
+section('Why it stays simple','Every changed path stays inside its original projection interval. Different windows can meet only at a shared endpoint. The local tests exclude crossings and overlaps within a window. The two chains remain in separate half-planes as proved next. The scan and backtracking take O(n) time and space.')
 c.showPage()
 page('3    Correctness and complexity')
 section('3.1.1    Exactness','Every feasible cycle has a rotation starting at the fixed vertex. Its two neighbors differ, so exactly one of its orientations passes the ordering test. The edge tests exclude exactly the forbidden intersections. After each iteration the saved cycle has minimum area among feasible cycles seen so far, by the update rule. Exhaustion proves optimality. The construction below ensures a feasible cycle exists.')
@@ -299,7 +393,7 @@ section('3.1.2    Cost of enumeration','There are (n-1)! permutations and (n-1)!
 section('3.1.3    Space','Streaming permutations, the saved cycle and current candidate need O(n) space.')
 section('3.2.1    Feasibility of each sweep','The two sort keys form an invertible transformation. For a finite set, adding a sufficiently small positive multiple of the second key to the first reproduces the lexicographic order with distinct projections. Thus every edge along each A-to-B chain strictly advances in one linear coordinate. Nonconsecutive edges on that chain have disjoint projection intervals.')
 section('Separation of the chains','The outward chain has a nonempty list of vertices strictly on one side of AB. Except for its endpoints, the whole chain stays strictly on that side by linearity of signed distance. The return chain lies in the opposite closed half-plane, including any chord points. Hence they meet only at A and B. The partition assigns every point once. Choosing the least area among these cycles preserves simplicity.')
-section('3.2.2    Running time','Eight comparison sorts dominate the linear scans and shoelace sums. Under unit-cost arithmetic and standard constant expected hash operations the worst sorting order costs Theta(n log n) time. Python sets for duplicate checks and chord merging can take O(n²) time under adversarial hash collisions. Each of the bounded number of moves copies and scores O(n) vertices and checks at most three new edges against n edges.')
+section('3.2.2    Running time','Eight comparison sorts dominate the linear scans and shoelace sums. Under unit-cost arithmetic and standard constant expected hash operations the worst sorting order costs Theta(n log n) time. Python sets for duplicate checks and chord merging can take O(n²) time under adversarial hash collisions. The fixed small-input cutoff bounds the cubic branch. The large branch adds only a linear scan.')
 section('3.2.3    Space','All arrays and sets together take O(n) auxiliary space. Very large coordinates add integer arithmetic costs.')
 c.showPage()
 page('4–5    Sampling and experimental design')
@@ -310,45 +404,69 @@ repeat:
     P = [divmod(i, 100000) for i in ids]
 until some point lies off the line through P[0] and P[1]
 return P""")
-section('5.1    Paired randomized blocks',f'{environment}. After four warm-up passes, each block visits all {len(data["baseline"])} sizes in random order. Each size gets a fresh seeded instance. Both algorithms solve that instance in random order. We measure elapsed time with perf_counter_ns, including input validation but excluding generation and disk access. We take {blocks} observations per size and solver.')
-section('5.2    Confidence intervals',f'Average every {BATCH} consecutive blocks within each series to reduce short-term dependence. With r = {blocks//BATCH} batch means, sample standard deviation s and overall mean a, use b = {CRITICAL[blocks]} s / sqrt(r). The multiplier rounds up the two-sided 95% Student critical value with {blocks//BATCH-1} degrees of freedom. Report [a - b, a + b] and require b/a below 0.1.')
-section('Stopping rule and assumptions',f'Check after {min(CRITICAL)} blocks and extend to {max(CRITICAL)} if any interval misses the target. Two planned 95% checks give at least 90% nominal coverage per series by the union bound under the model. This is not simultaneous coverage across all sizes. The largest observed absolute lag-one correlation of batch means was {lag:.2f}. Batching reduces but cannot rule out dependence. The intervals assume approximately independent, nearly normal batch means.')
+section('5.1    Paired randomized blocks',f'{environment}. After {WARMUPS} warm-up passes, each block visits all {len(data["baseline"])} sizes in random order. Each size gets a fresh seeded instance. Both algorithms solve that instance in random order. We measure elapsed time with perf_counter_ns, including input validation but excluding generation and disk access. We take {blocks} observations per size and solver.')
+section('5.2    Confidence intervals',f'Average every {BATCH} consecutive blocks within each series to reduce short-term dependence. With r = {blocks//BATCH} batch means, sample standard deviation s and overall mean a, use b = {CRITICAL[blocks]} s / sqrt(r). The multiplier rounds up the two-sided 95% Student critical value with {blocks//BATCH-1} degrees of freedom. Report [a - b, a + b] and require b/a below {PRECISION}.')
+section('Stopping rule and assumptions',f'We checked {min(CRITICAL)} blocks and used {blocks} for the final estimates. Two planned 95% checks give at least 90% nominal coverage per series by the union bound under the model. This is not simultaneous coverage across all sizes. The largest observed absolute lag-one correlation of batch means was {lag:.2f}. Batching reduces but cannot rule out dependence. The intervals assume approximately independent, nearly normal batch means.')
 section('Sensitivity to dependence',f'As a diagnostic, regrouping the same records into batches of eight and sixteen gives maximum relative half-widths of {sensitivity(8):.2%} and {sensitivity(16):.2%}, respectively, using 95% Student intervals. These checks use the same observations and are not independent replications.')
-section('Which measurements count?','Only the paired run supplies the tables that follow. Earlier sequential timings and the randomized pilot remain separate. Mixing them would combine different timing protocols.')
+section('Which measurements count?',f'The final run includes the first {min(CRITICAL)} blocks once. Seeds encode the study, size and trial in separate 32-bit fields. Only paired solvers share a seed.')
 c.showPage()
 page('5    Timing results')
-for name,title in zip(methods,['Baseline sweeps','Sweeps with local search']):
+for name,title in zip(methods,['Baseline sweeps','Improved solver']):
     section(title,'Times and interval endpoints are in milliseconds. The final column gives the relative half-width.')
     table(['Points','Mean','Lower','Upper','b/a'],[[r['n']]+[f'{float(r[key]):.4f}' for key in ['mean_ms','lower','upper','relative']] for r in data[name]])
-section('Precision check',f'The largest relative half-width was {precision:.2%}. The improved algorithm switches to eight short reversals above 16 points. This explains the drop between 16 and 17 points.')
+section('Precision check',f'The largest relative half-width was {precision:.2%}. The search switches from full local scans to chain optimization between {LOCAL_LIMIT} and {LOCAL_LIMIT+1} points.')
 c.showPage()
 page('5    Comparing runtime models')
-section('5.3    Regression over the same search budget',f'We fit the improved solver from {ns[0]} to {ns[-1]:,} points. The two smaller sizes use a wider search. The graph shows natural logarithms of means and interval endpoints. Short error bars reflect narrow intervals on a log scale.')
+section('5.3    Regression over the same search budget',f'We fit the improved solver from {ns[0]} to {ns[-1]:,} points. Smaller sizes use the wider search. The graph shows natural logarithms of means and interval endpoints. Short error bars reflect narrow intervals on a log scale.')
 exhibit('time',55,cursor-215,.98)
 cursor-=244
 section('Power law',f'Least squares gives ln(time in ms) = {k:.4f} + {m:.4f} ln(n), with log-scale R² = {correlation(x,y)**2:.4f}. Exponentiating yields {fit}. This exponent summarizes a finite range and does not establish asymptotic complexity.')
-section('Model comparison','For the first two fits, x means n and n ln(n), respectively. Both use least squares on mean milliseconds. We score all three predictions in milliseconds on the same sizes with root mean squared error (RMSE).')
+section('Model comparison','The first two fits use x = n or n ln(n). Nonnegative least squares avoids negative times. When the intercept would be negative we refit through zero. We score all three predictions in milliseconds on the same sizes with root mean squared error (RMSE).')
 for name,formula,pred in models:
     label(55,cursor,name,11,bold)
     label(140,cursor,formula,11)
-    label(540,cursor,f'RMSE {rmse(pred):.3f} ms',11,align='right')
+    label(540,cursor,f'RMSE {rmse(pred):.3f} ms     MAPE {mape(pred):.1f}%',11,align='right')
     cursor-=21
 cursor-=10
 section('Interpretation',f'The {winner.lower()} model has the lowest in-sample RMSE. Large sizes dominate this metric. The power model instead minimizes log-scale residuals, which emphasize relative differences. Sorting still has an n log n comparison bound.')
 c.showPage()
+page('5    Where the models miss')
+section('5.4    Relative errors','Signed prediction error is 100 times (prediction / observed mean - 1). Positive values indicate overestimation. MAPE averages the absolute percentages, giving each size equal weight regardless of runtime.')
+exhibit('residual',55,cursor-218,1)
+cursor-=253
+table(['Points','Mean ms','Linear %','n ln(n) %','Power %'],[[f'{n:,}',f'{ms[i]:.3f}']+[f'{relative(pred)[i]:+.1f}' for _,_,pred in models] for i,n in enumerate(ns)])
+section('What the metrics tell us',f'{relative_winner} has the lowest mean absolute percentage error. The lowest RMSE belongs to {winner}. We compare predictions on the same sizes used for fitting. These are descriptive fits, not estimates of out-of-sample performance.')
+section('Range of use',f'Use these curves only over {ns[0]} to {ns[-1]:,} points on comparable hardware. Below this range, the solver tests a different neighborhood. Forcing a negative intercept to zero removes impossible predictions but may increase error near the lower end.')
+c.showPage()
 page('6    Solution quality')
-section('6.1    Paired comparison',f'We used {count} sets per size and the exact minimum on each set. The gap is 100 times (returned area / minimum area - 1). Each hit has zero gap. B denotes baseline and L denotes local search.')
+section('6.1    Paired comparison',f'We used {count} fresh uniform sets per size and the exact minimum on each set. The gap is 100 times (returned area / minimum area - 1). Each hit has zero gap. B denotes baseline and L denotes local search.')
 table(['Points','B hits','L hits','B mean %','L mean %'],[[str(n)]+[str(gaps[t][n].count(0)) for t in methods]+[f'{mean(gaps[t][n]):.2f}' for t in methods] for n in sizes])
 exhibit('gap',55,cursor-215,.98)
 cursor-=240
-section('6.2    How much does local search help?',f'Across {total} cases, hits rose from {hits[0]} to {hits[1]}. Mean excess area fell from {averages[0]:.2f}% to {averages[1]:.2f}%. At nine points the largest remaining gap was {max(gaps["improved"][9]):.2f}%. The mean can hide individual failures.')
+section('6.2    How much does local search help?',f'Across {total} cases, hits rose from {hits[0]} to {hits[1]}. Mean excess area fell from {averages[0]:.2f}% to {averages[1]:.2f}%. At {sizes[-1]} points the worst gap was {max(gaps["improved"][sizes[-1]]):.2f}%.')
 table(['Points','B median %','L median %','B max %','L max %'],[[str(n)]+[f'{fn(gaps[t][n]):.2f}' for fn in (median,max) for t in methods] for n in sizes])
 c.showPage()
+page('6    Quality at larger sizes')
+section('6.3    Reduction from the sweep baseline',f'Each timing block also records both output areas. For each size, we average 100 times (1 - improved area / sweep area) over {blocks} pairs. A larger value indicates greater savings. This does not measure distance from the unknown optimum.')
+exhibit('savings',55,cursor-218,1)
+cursor-=250
+table(['Points','Mean %','Median %','Wins','Time ratio'],[[f'{n:,}',f'{mean(v):.2f}',f'{median(v):.2f}',str(sum(t>0 for t in v)),f'{ratio[n]:.2f}x'] for n,v in reductions.items()])
+section('Cost of a smaller polygon',f'At {ns[-1]:,} points the mean reduction was {mean(reductions[ns[-1]]):.2f}% for a time ratio of {last/old:.2f}. The earlier fixed set of eight swaps touched a shrinking fraction of each chain. The new scan considers every four-vertex window and chooses compatible improvements together.')
+section('Why we separate the comparisons','We compute the time ratio from mean times, and the area reduction from paired instances. Neither ratio compares different machines or old runs. The small-input solver instead searches across both chains, so its results need separate interpretation.')
+c.showPage()
+page('6    Generalization and termination')
+section('6.4    Structured inputs',f'Each family has {len(stress[SHAPES[0]])} new sets of {SHAPE_SIZE} points. We also enumerate each minimum. Gaps are percentages above that minimum. We keep these families separate from the uniform evaluation.')
+table(['Family','B hits','L hits','B mean %','L mean %'],[[g]+[str(sum(float(r[t+"_gap"])==0 for r in v)) for t in methods]+[f'{mean(float(r[t+"_gap"]) for r in v):.2f}' for t in methods] for g,v in stress.items()])
+section('Geometry of the four families','Clustered sets alternate between two separated squares. Thin sets have small vertical jitter and a raised final point. Convex samples lie on a parabola, so every point is extreme and the boundary order is forced. The 4 by 4 lattice stresses ties and collinearity. These are diagnostics rather than estimates for all possible distributions.')
+section('6.5    Did the search stop early?',f'Across all {len(all_cases)} small sets, {len(all_cases)-caps} stopped without an improving move and {caps} reached the round cap. We replay every reported local optimum and check its complete configured neighborhood. A local optimum can still miss a better global cycle.')
+section('A separate exact check','The production solver enumerates permutations. A second search builds paths one vertex at a time, excluding edges that pass through another vertex or cross an existing edge. It sums signed triangle areas and checks the closing edge. Every saved minimum agrees with that search.')
+section('Independence of the evaluation','The fresh uniform and structured samples use different seed domains from earlier development runs. Each size and trial has a unique seed. Reusing the same sets for both solvers is deliberate. Results on these samples do not guarantee accuracy on unrelated distributions.')
+c.showPage()
 page('6–7    A failure case and validation')
-section('6.3    Largest baseline gap',f'Seed {case["seed"]} has an optimum of {float(worst["exact"]):,.0f} square units. The baseline gap of {float(worst["baseline_gap"]):.2f}% falls to {float(worst["improved_gap"]):.2f}% after local search. Both diagrams use identical axes and the same points.')
+section('6.6    Largest uniform baseline gap',f'Seed {case["seed"]} has an optimum of {float(worst["exact"]):,.0f} square units. The baseline gap of {float(worst["baseline_gap"]):.2f}% falls to {float(worst["improved_gap"]):.2f}% after local search. Both diagrams use identical axes and the same points.')
 exhibit('pair',55,cursor-210,.96)
 cursor-=236
-section('7    Functional testing','Boundary tests cover the minimum feasible size and invalid input classes. Known optima test the exact solver. We compare incremental edge checks with full validation on both sides of the search cutoff.')
+section('7    Functional testing','Boundary tests cover the minimum feasible size and invalid input classes. Known optima test the exact solver. We compare local checks with full validation and test the chain algorithm against exhaustive window selection.')
 for i,row in enumerate([('Input or check','Expected','Observed'),('Triangle, square, inset','0.5, 16, 10','0.5, 16, 10'),('Duplicates or collinearity','Reject','Rejected'),('Crossing or overlap','Invalid','Invalid'),('JSON coordinate lists','Valid triangle','Valid'),('Scale by three, translate','Area times nine','Area times nine'),('Local vs full validation','Agreement','Agreement')]):
     for pos,value in zip([53,269,419],row):
         label(pos,cursor,value,11,bold if not i else normal)
@@ -357,11 +475,12 @@ cursor-=11
 section('Grid and regression tests','All 458 feasible subsets of a 3 by 3 grid pass the eight sweep checks and final validation. For 100 random sets we test input reversal, traversal reversal and coordinate transformations. Regression tests replay the stored cycles and reconcile areas, gaps and timing summaries with the raw files.')
 c.showPage()
 page('8    Discussion and references')
-section('When quality matters',f'At nine points local search reached {gaps["improved"][9].count(0)} of {count} optima. The remaining failures show that the best available short move can lead to a local minimum. A better cycle may require a longer reversal, an intermediate increase or more rounds. Exact enumeration remains appropriate for small inputs when a certificate of optimality matters.')
-section('What the speed cost buys',f'At {ns[-1]:,} points the mean increased from {old:.2f} to {last:.2f} ms, a factor of {last/old:.2f}. For large instances the search tries only eight adjacent swaps per round. The small-instance gains cannot be extrapolated to this budget. The baseline is preferable when speed matters and the benefit of polishing is unknown.')
-section('Limits and next experiment','All measured inputs come from a uniform square grid. Clusters, contour samples and strong collinearity may produce different results. For larger instances we would compare paired area reductions against added time and vary the move budget. Without exact minima, these reductions cannot establish approximation ratios.')
+section('When quality matters',f'At {sizes[-1]} points local search reached {gaps["improved"][sizes[-1]].count(0)} of {count} uniform optima. A better cycle may require a longer reversal or a temporary increase in area. Use exhaustive search when a certificate of optimality matters.')
+section('What the speed cost buys',f'At {ns[-1]:,} points the mean increased from {old:.2f} to {last:.2f} ms. The mean area reduction was {mean(reductions[ns[-1]]):.2f}%. These are paired measurements of speed and area. The chain algorithm optimizes disjoint swaps on one sweep ordering, not arbitrary permutations.')
+section('Limits and next experiment','The switch to chain optimization changes the available moves abruptly. A future experiment could vary this cutoff while holding the inputs fixed. The timing study uses one machine, and the structured tests have small samples. There is no proven approximation ratio.')
 section('References','[1] S. P. Fekete (2000). On Simple Polygonalizations with Optimal Area. Discrete & Computational Geometry 23, 73-110. Theorem 3.1. https://doi.org/10.1007/s004549910005')
 section('Course specification','[2] CS301, Fall 2026-2027. Project Report Template, sections 1 through 8 and submission instructions.')
+section('Local search','[3] G. A. Croes (1958). A Method for Solving Traveling-Salesman Problems. Operations Research 6(6), 791-812. https://doi.org/10.1287/opre.6.6.791. We adapt edge exchange to area minimization and explicitly enforce simplicity.')
 section('Reproduction',f'Run {run} contains raw.csv, timing.csv, quality.csv and quality.jsonl. The supplied RUN.md gives demo, validation and reproduction commands. The two heuristic variants share the same geometry routines.')
 c.showPage()
 c.save()
@@ -398,17 +517,26 @@ slide('Why exact search gets expensive','Minimum area polygonization is NP-hard.
 slide('Each sweep constructs two monotone chains','We try eight directions and keep the smallest simple polygon.','sweep','Walk from A through 1, 2 and 3 to B. Return through 5 and 4. The two chains stay on opposite sides of the chord and advance in projection.')
 slide('Local search reduces area without crossings','The best sweep gives a valid starting polygon.',None,[
 ('Moves','Reverse a short segment or move its first vertex to its end. Check each new edge against the entire cycle.'),
-('Budget','Keep the best strict improvement for up to three rounds. Above 16 points, try only eight adjacent swaps per round.'),
-('Cost','A fixed number of linear scans follows sorting. With standard hashing, sorting dominates at O(n log n).')])
-slide(f'Local search reached {hits[1]} of {total} optima',f'Each point count has {count} paired comparisons against the exact minimum.','gap',f'The baseline reached {hits[0]} optima. Across all inputs, local search reduced mean excess area from {averages[0]:.1f}% to {averages[1]:.1f}%.')
+('Budget',f'Up to {LOCAL_LIMIT} points, scan all cyclic starts for at most {ROUND_FACTOR}n rounds. Stop when no legal move improves area.'),
+('Termination',f'{len(all_cases)-caps} of {len(all_cases)} small cases reached a local optimum. The round cap stopped {caps}.')])
+slide('Large polygons allow many swaps at once',f'Above {LOCAL_LIMIT} points, we optimize disjoint windows on each chain.',None,[
+('Candidate','For each four consecutive vertices, swap the middle two. Reject crossings and collinear turns.'),
+('Choice','Keep the best prefix so far or take the swap and add the best saving three positions back.'),
+('Cost','The scan takes linear time. Eight directional sorts dominate at O(n log n) with standard hashing.')])
+slide(f'Local search reached {hits[1]} of {total} optima',f'Each point count has {count} paired comparisons against the exact minimum.','gap',f'The baseline reached {hits[0]} optima. On uniform sets, local search reduced mean excess area from {averages[0]:.1f}% to {averages[1]:.1f}%.')
 slide('Reordering vertices reduces excess area',f'Seed {case["seed"]} produced the largest baseline error.','pair',f'The gap fell from {float(worst["baseline_gap"]):.1f}% to {float(worst["improved_gap"]):.1f}%. The exact area is {float(worst["exact"]):,.0f} square units.')
-slide('How reliable are the timings?',f'We ran {blocks} randomized blocks after four warm-up passes.',None,[
+slide('How reliable are the timings?',f'We ran {blocks} randomized blocks after {WARMUPS} warm-up passes.',None,[
 ('Pairing','Each block shuffles input sizes and solver order. Both solvers see the same fresh points at each size.'),
 ('Intervals',f'We use {blocks//BATCH} batch means per series and 95% Student intervals at each of two planned checks.'),
 ('Precision',f'The largest relative half-width was {precision:.2%}. Batching helps with correlated timings, but dependence can remain.')])
-slide('Search depth changes the runtime curve',f'The fit covers {ns[0]} to {ns[-1]:,} points, where each round tries eight swaps.','time',f'{fit}. The {winner.lower()} fit had the smallest error in milliseconds. At {ns[-1]:,} points local search took {last:.1f} ms versus {old:.1f} ms for sweeps alone.')
-slide('Choosing between speed and accuracy','All 458 feasible subsets of a 3 by 3 grid passed the validity checks.',None,[
+slide('Runtime with chain optimization',f'The fit covers {ns[0]} to {ns[-1]:,} points, where we scan both chains.','time',f'{fit}. The {winner.lower()} fit had the smallest error in milliseconds. At {ns[-1]:,} points the solver took {last:.1f} ms versus {old:.1f} ms for sweeps alone.')
+slide('Area savings and runtime cost',f'We compared {blocks} paired results at each large input size.','savings',f'At {ns[-1]:,} points the solver reduced area by {mean(reductions[ns[-1]]):.1f}% on average. It took {last/old:.2f} times as long as the sweep alone.')
+slide('How we checked correctness','The tests cover invalid inputs, known optima and both improvement strategies.',None,[
+('Geometry','Reject crossings, overlapping edges and duplicate vertices. All 458 feasible small-grid subsets passed.'),
+('Exact results',f'A separate path search confirmed the minimum areas for all {len(all_cases)} small sets, including four structured families.'),
+('Chain swaps','On short chains we enumerated every compatible window selection and checked the dynamic program against the best.')])
+slide('Choosing between speed and accuracy','Each method offers a different guarantee.',None,[
 ('Exact search','Use enumeration on small inputs when the minimum must be certain.'),
-('Local search',f'At nine points it found {gaps["improved"][9].count(0)} of {count} optima. The largest remaining gap was {max(gaps["improved"][9]):.1f}%.'),
-('Larger inputs','The sweep alone is faster. Exact comparisons stop at nine points, so we cannot quantify large-input optimality.')])
+('Local search',f'At {sizes[-1]} points it found {gaps["improved"][sizes[-1]].count(0)} of {count} uniform optima. The largest remaining gap was {max(gaps["improved"][sizes[-1]]):.1f}%.'),
+('Larger inputs','The sweep alone is faster. Chain optimization reduces area, but the gap to the true minimum remains unknown.')])
 c.save()

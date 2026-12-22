@@ -19,7 +19,7 @@ python3 polygon.py 5 --seed 58509 --exact
 python3 -m unittest discover -s tests -v
 ```
 
-The exact search checks one orientation of each cycle and minimizes the shoelace area. The baseline keeps the smallest of eight sweep polygons. Local search then tries reversals and vertex relocation. The demo shows a 9.22-fold baseline area ratio falling to 1.00 after local search.
+The exact search checks one orientation of each cycle and minimizes the shoelace area. The baseline keeps the smallest of eight sweep polygons. Small sets use bounded reversals and vertex relocation. Large sets use dynamic programming to combine noninterfering chain swaps. The demo shows a 9.22-fold baseline area ratio falling to 1.00 after local search.
 
 ## Suggested division for review and presentation
 
@@ -34,7 +34,7 @@ The exact search checks one orientation of each cycle and minimizes the shoelace
 
 - [Report](CS301_Project_Report_Group058.pdf) and [presentation](CS301_Project_Presentation_Group058.pdf)
 - [Reproduction instructions](CS301_Project_Supplementary_Materials_Group058/Source_Codes/RUN.md) for polygon.py, measure.py and publish.py
-- [Experiment results](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/) include the original reference data and the new paired experiment. Local search matched 101 of 120 optima, versus 42 for the baseline.
+- [Experiment results](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/) include the uniform holdout, structured cases and randomized timing blocks. Local search matched 178 of 210 fresh uniform optima, versus 62 for the baseline.
 
 ## Submission
 

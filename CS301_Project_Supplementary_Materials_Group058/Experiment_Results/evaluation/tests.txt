@@ -1,0 +1,17 @@
+test_grid (test_polygon.PolygonTests.test_grid) ... ok
+test_invalid (test_polygon.PolygonTests.test_invalid) ... ok
+test_known (test_polygon.PolygonTests.test_known) ... ok
+test_metamorphic (test_polygon.PolygonTests.test_metamorphic) ... ok
+test_rejections (test_polygon.PolygonTests.test_rejections) ... ok
+test_chain_optimum (test_results.Results.test_chain_optimum) ... ok
+test_json (test_results.Results.test_json) ... ok
+test_large_and_degenerate (test_results.Results.test_large_and_degenerate) ... ok
+test_local_checks (test_results.Results.test_local_checks) ... ok
+test_quality (test_results.Results.test_quality) ... ok
+test_seed_uniqueness (test_results.Results.test_seed_uniqueness) ... ok
+test_timing (test_results.Results.test_timing) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 7.042s
+
+OK

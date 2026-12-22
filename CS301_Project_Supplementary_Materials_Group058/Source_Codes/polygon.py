@@ -2,6 +2,7 @@
 from fractions import Fraction
 from itertools import permutations
 from random import Random
+from config import LOCAL_LIMIT, ROUND_FACTOR, MAX_LENGTH
 
 
 def cross(a, b, c):
@@ -71,7 +72,7 @@ def brute_force(points):
 DIRECTIONS = [(1,0),(0,1),(1,1),(1,-1),(2,1),(2,-1),(1,2),(1,-2)]
 
 
-def candidate(points, u, v):
+def candidate(points, u, v, *, split=False):
     # Lexicographic tie break equals an infinitesimal rotation of the projection.
     p = sorted(points, key=lambda t: (u*t[0]+v*t[1], u*t[1]-v*t[0]))
     left, right, on = [], [], []
@@ -84,13 +85,23 @@ def candidate(points, u, v):
     if on:
         right_set = set(right + on)
         right = [t for t in p if t in right_set]
-    return [p[0], *left, p[-1], *reversed(right)]
+    cycle = [p[0], *left, p[-1], *reversed(right)]
+    return (cycle, len(left)+1) if split else cycle
+
+
+def best_sweep(points):
+    points = check(points)
+    best = None
+    for direction in DIRECTIONS:
+        p, cut = candidate(points, *direction, split=True)
+        area = polygon_area(p)
+        if best is None or area < best[1]:
+            best = p, area, cut
+    return best
 
 
 def baseline(points):
-    p = check(points)
-    return min(((q, polygon_area(q)) for q in
-                (candidate(p, *d) for d in DIRECTIONS)), key=lambda pair: pair[1])
+    return best_sweep(points)[:2]
 
 
 def feasible_move(p, added):
@@ -110,13 +121,11 @@ def feasible_move(p, added):
 
 
 def proposals(p):
-    """Enumerate small-cycle moves or sample a fixed number on large cycles."""
+    """All short cyclic reversals and forward relocations."""
     n = len(p)
-    count = n if n <= 16 else 8
-    for i in range(count):
-        start = i*n//count
+    for start in range(n):
         r = p[start:] + p[:start]
-        for length in range(2, min(n-1, 8 if n <= 16 else 3)):
+        for length in range(2, min(n-1, MAX_LENGTH+1)):
             q = r[:length][::-1] + r[length:]
             yield q, [(q[-1],q[0]), (q[length-1],q[length])]
             if length > 2:
@@ -125,19 +134,62 @@ def proposals(p):
                           (q[length-1],q[length])]
 
 
-def heuristic(points):
-    """Bounded best improvement from the best directional sweep."""
-    p, area = baseline(points)
-    for _ in range(3):
+def optimize_chain(chain, sign):
+    """Maximum total area saving from disjoint three-edge windows.
+
+    Windows may share an endpoint. Each stays in its original projection
+    interval, so independent valid swaps cannot cross one another.
+    """
+    n = len(chain)
+    gain = [0] * n
+    take = bytearray(n)
+    for i in range(3, n):
+        a, b, c, d = chain[i-3:i+1]
+        gain[i] = gain[i-1]
+        # Old minus new oriented double area, using a as triangle origin.
+        saving = sign * (cross(a,b,c) + cross(a,c,d) - cross(a,c,b) - cross(a,b,d))
+        if saving + gain[i-3] <= gain[i]:
+            continue
+        if intersects(a,c,b,d) or not cross(a,c,b) or not cross(c,b,d):
+            continue
+        gain[i] = saving + gain[i-3]
+        take[i] = 1
+    i = n-1
+    moves = 0
+    while i >= 3:
+        if take[i]:
+            chain[i-2], chain[i-1] = chain[i-1], chain[i-2]
+            moves += 1
+            i -= 3
+        else:
+            i -= 1
+    return chain, moves
+
+
+def solve(points):
+    """Return cycle, area, stopping condition and accepted move count."""
+    p, area, cut = best_sweep(points)
+    n = len(p)
+    if n > LOCAL_LIMIT:
+        sign = 1 if sum(cross((0,0),p[i-1],v) for i,v in enumerate(p)) > 0 else -1
+        first, a = optimize_chain(p[:cut+1], sign)
+        second, b = optimize_chain(p[cut:]+p[:1], sign)
+        q = first[:-1] + second[:-1]
+        return q, polygon_area(q), 'chain DP', a+b
+    for step in range(ROUND_FACTOR*n):
         best, value = p, area
         for q, added in proposals(p):
             score = polygon_area(q)
             if score < value and feasible_move(q, added):
                 best, value = q, score
         if value == area:
-            break
+            return p, area, 'local optimum', step
         p, area = best, value
-    return p, area
+    return p, area, 'round cap', ROUND_FACTOR*n
+
+
+def heuristic(points):
+    return solve(points)[:2]
 
 
 def generate_points(n, seed=None):
