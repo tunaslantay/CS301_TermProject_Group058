@@ -19,14 +19,14 @@ python3 polygon.py 5 --seed 58509 --exact
 python3 -m unittest discover -s tests -v
 ```
 
-The exact search checks one orientation of each cycle and minimizes the shoelace area. The heuristic builds two monotone chains in each of eight directions and keeps the smallest polygon. The demo contrasts both on a case where the heuristic encloses 9.22 times the optimal area.
+The exact search checks one orientation of each cycle and minimizes the shoelace area. The baseline keeps the smallest of eight sweep polygons. Local search then tries reversals and vertex relocation. The demo shows a 9.22-fold baseline area ratio falling to 1.00 after local search.
 
 ## Suggested division for review and presentation
 
 | Member | Responsibility | Sections |
 | --- | --- | --- |
 | Person1 | Explain the problem, hardness proof, geometry checks and exhaustive search. Verify small optima. | 1, 2.1, 3.1 |
-| Person2 | Demonstrate directional sweeps, prove validity and explain functional testing. | 2.2, 3.2, 7 |
+| Person2 | Demonstrate sweeps and local improvements, prove validity and explain functional testing. | 2.2, 3.2, 7 |
 | Person3 | Explain the generator, confidence intervals, fitted curve and quality comparison. | 4, 5, 6 |
 | Everyone | Discuss limitations and review the final submission. | 8 |
 
@@ -34,8 +34,8 @@ The exact search checks one orientation of each cycle and minimizes the shoelace
 
 - [Report](CS301_Project_Report_Group058.pdf) and [presentation](CS301_Project_Presentation_Group058.pdf)
 - [Reproduction instructions](CS301_Project_Supplementary_Materials_Group058/Source_Codes/RUN.md) for polygon.py, measure.py and publish.py
-- [Experiment results](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/) with 480 raw timings and 120 paired comparisons. The heuristic reached 42 exact minima.
+- [Experiment results](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/) include the original reference data and the new paired experiment. Local search matched 101 of 120 optima, versus 42 for the baseline.
 
 ## Submission
 
-Replace Person1, Person2 and Person3 in publish.py, rebuild the PDFs and review the names. From the repository root run `python3 package_submission.py`. One member uploads the resulting CS301_Project_Submission_Group058.zip to SUCourse. The archive contains both PDFs and CS301_Project_Supplementary_Materials_Group058 with Source_Codes and Experiment_Results.
+Set the CS301_NAMES environment variable to the three real names, rebuild the PDFs and review the names. From the repository root run `python3 package_submission.py`. One member uploads the resulting CS301_Project_Submission_Group058.zip to SUCourse. The archive contains both PDFs and CS301_Project_Supplementary_Materials_Group058 with Source_Codes and Experiment_Results.

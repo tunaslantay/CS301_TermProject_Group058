@@ -24,6 +24,7 @@ class PolygonTests(unittest.TestCase):
             for points in combinations(product(range(3), repeat=2),n):
                 if not any(cross(*points[:2],v) for v in points):
                     continue
+                self.assertTrue(is_valid_polygon(points, heuristic(points)[0]))
                 for d in DIRECTIONS:
                     self.assertTrue(is_valid_polygon(points,candidate(points,*d)))
 
