@@ -13,9 +13,25 @@ from polygon import solve, baseline, heuristic, generate_points, brute_force, is
 
 from config import (ROOT, SIZES, BATCH, CRITICAL, PRECISION, QUALITY_SIZES,
                     TRIALS, SHAPES, SHAPE_SIZE, SHAPE_TRIALS, WARMUPS,
-                    ORDER_SEED, seed_for)
+                    ORDER_SEED, seed_for, DIRECT_T)
 
 SOLVERS = {'baseline': baseline, 'improved': heuristic}
+
+
+def lecture_intervals(rows):
+    """Lecture 10, slides 14-17. Each timed call is one observation."""
+    for n in SIZES:
+        for method in SOLVERS:
+            times = [int(r['ns']) / 1e6 for r in rows
+                     if int(r['n']) == n and r['method'] == method]
+            count = len(times)
+            m, sd = mean(times), stdev(times)
+            se = sd / math.sqrt(count)
+            t = DIRECT_T[count]
+            b = t * se
+            yield dict(n=n, method=method, samples=count, df=count-1, t=t,
+                       mean_ms=m, sd_ms=sd, se_ms=se, half_width_ms=b,
+                       lower=m-b, upper=m+b, relative=b/m)
 
 
 def summarize(rows):
@@ -77,6 +93,7 @@ def benchmark(folder, initial=None):
             # Fixed final count. The first look is diagnostic only.
     save(folder/'raw.csv', raw)
     save(folder/'timing.csv', summary)
+    save(folder/'direct.csv', list(lecture_intervals(raw)))
     if precision >= PRECISION:
         raise RuntimeError('Precision target missed. Records preserved for diagnosis.')
 

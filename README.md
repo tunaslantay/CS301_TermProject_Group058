@@ -36,6 +36,14 @@ The exact search checks one orientation of each cycle and minimizes the shoelace
 - [Reproduction instructions](CS301_Project_Supplementary_Materials_Group058/Source_Codes/RUN.md) for polygon.py, measure.py and publish.py
 - [Experiment results](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/) include the uniform holdout, structured cases and randomized timing blocks. Local search matched 178 of 210 fresh uniform optima, versus 62 for the baseline.
 
+## Lecture alignment
+
+The report connects test design and confidence intervals to Lecture 10, dynamic programming to Lecture 12, segment intersection to Lecture 15 and deterministic versus randomized behavior to Lecture 16. The seven-point chain example is an isolated subroutine test.
+
+- [Measured coverage](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/coverage.txt) covers the solver, measurement code and configuration. The [detailed results](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/coverage.json) separate statements from branch destinations.
+- [Direct Student intervals](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/direct.csv) and [batch intervals](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/timing.csv) use the same recorded timings.
+- To repeat the measurements, follow the coverage commands in [RUN.md](CS301_Project_Supplementary_Materials_Group058/Source_Codes/RUN.md).
+
 ## Submission
 
 Set the CS301_NAMES environment variable to the three real names, rebuild the PDFs and review the names. From the repository root run `python3 package_submission.py`. One member uploads the resulting CS301_Project_Submission_Group058.zip to SUCourse. The archive contains both PDFs and CS301_Project_Supplementary_Materials_Group058 with Source_Codes and Experiment_Results.

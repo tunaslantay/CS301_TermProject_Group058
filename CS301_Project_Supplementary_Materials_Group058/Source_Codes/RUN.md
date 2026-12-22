@@ -1,6 +1,6 @@
 # Group 058 reproduction guide
 
-Use Python 3.11 or later from Source_Codes. The solvers, tests and benchmarks use the standard library. Only the PDF generator requires ReportLab 4 (tested with 4.4.10).
+Use Python 3.11 or later from Source_Codes. The solvers, tests and benchmarks use the standard library. Coverage and PDF generation use the pinned packages in requirements.txt. The reported counts were measured with Python 3.14.11 and coverage.py 7.13.4. Other versions may count source lines differently.
 
 ## Demo and tests
 
@@ -25,6 +25,6 @@ The study design lives in config.py. Study identifiers, sizes and trials occupy 
     python3 -m pip install 'reportlab>=4,<5'
     python3 publish.py evaluation
 
-The last command regenerates both PDFs at the repository root and chart PDFs in the named run. To replace the default names set CS301_NAMES to a comma-separated string. If you publish a replication, use a copy of the project, verify the interpretation and update the chosen run in the tests and packaging. The report describes this experiment design. Changes to solver policy or sampling design require corresponding prose changes.
+The last command runs the coverage suite, updates direct.csv from the recorded calls and regenerates both PDFs at the repository root and chart PDFs in the named run. To replace the default names set CS301_NAMES to a comma-separated string. If you publish a replication, use a copy of the project, verify the interpretation and update the chosen run in the tests and packaging. The report describes this experiment design. Changes to solver policy or sampling design require corresponding prose changes.
 
 Run python3 package_submission.py from the repository root to build the ZIP. The script includes the reference data, the published run and the source files. The root packaging helper is only needed when assembling a new submission.

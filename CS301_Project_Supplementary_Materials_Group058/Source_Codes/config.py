@@ -25,3 +25,6 @@ def seed_for(group, n, trial):
     if not (0 <= n < 2**32 and 0 <= trial < 2**32):
         raise ValueError('Seed field outside range')
     return ((groups.index(group)+1) << 64) | (n << 32) | trial
+
+# Two-sided 95% t critical values, keyed by raw sample count (df = N-1).
+DIRECT_T = {80: 1.99045021, 160: 1.97499621}

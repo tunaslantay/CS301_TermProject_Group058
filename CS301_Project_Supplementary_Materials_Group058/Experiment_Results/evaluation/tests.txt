@@ -1,3 +1,15 @@
+test_benchmark_pipeline (test_lecture.Decisions.test_benchmark_pipeline) ... ok
+test_comparison_pipeline (test_lecture.Decisions.test_comparison_pipeline) ... ok
+test_cutoff_and_budget (test_lecture.Decisions.test_cutoff_and_budget) ... ok
+test_dp_example (test_lecture.Decisions.test_dp_example) ... ok
+test_experiment_cli (test_lecture.Decisions.test_experiment_cli) ... ok
+test_lecture_intervals (test_lecture.Decisions.test_lecture_intervals) ... ok
+test_local_overlap (test_lecture.Decisions.test_local_overlap) ... ok
+test_reject_bad_solver_outputs (test_lecture.Decisions.test_reject_bad_solver_outputs) ... ok
+test_retry_collinear (test_lecture.Decisions.test_retry_collinear) ... ok
+test_cli (test_lecture.Specifications.test_cli) ... ok
+test_generation (test_lecture.Specifications.test_generation) ... ok
+test_segments (test_lecture.Specifications.test_segments) ... ok
 test_grid (test_polygon.PolygonTests.test_grid) ... ok
 test_invalid (test_polygon.PolygonTests.test_invalid) ... ok
 test_known (test_polygon.PolygonTests.test_known) ... ok
@@ -12,6 +24,6 @@ test_seed_uniqueness (test_results.Results.test_seed_uniqueness) ... ok
 test_timing (test_results.Results.test_timing) ... ok
 
 ----------------------------------------------------------------------
-Ran 12 tests in 7.042s
+Ran 24 tests in 6.839s
 
 OK
