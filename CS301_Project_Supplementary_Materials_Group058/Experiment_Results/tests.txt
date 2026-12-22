@@ -1,0 +1,10 @@
+test_grid (test_polygon.PolygonTests.test_grid) ... ok
+test_invalid (test_polygon.PolygonTests.test_invalid) ... ok
+test_known (test_polygon.PolygonTests.test_known) ... ok
+test_metamorphic (test_polygon.PolygonTests.test_metamorphic) ... ok
+test_rejections (test_polygon.PolygonTests.test_rejections) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.056s
+
+OK
