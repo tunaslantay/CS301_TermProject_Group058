@@ -1,49 +1,52 @@
-# CS301 Term Project · Minimum Area Polygonization
+# Minimum Area Polygonization
 
-**Group 58** · **Fall 2026–2027** · [Course requirements and report template](Project%20Report%20Template.pdf)
+**CS301 Term Project · Group 058 · Fall 2026–2027**
 
-Given a set of points in the plane, connect them into a simple polygon with the smallest possible area. Each point must appear exactly once as a vertex. The last vertex connects back to the first. Edges may meet only at shared endpoints of consecutive edges.
+How little area can a polygon enclose if its boundary has to visit every point in a given set? This project compares an exact search with two faster ways to find a small polygon. On 210 random point sets small enough to solve exactly, local search reduced the average area gap from **64.71% to 3.64%**.
 
-- **Decision problem** — Given a threshold K, does a valid polygon exist with area at most K?
-- **Optimization problem** — Which valid ordering of the points minimizes the enclosed area?
+[Project report](CS301_Project_Report_Group058.pdf) · [Presentation](CS301_Project_Presentation_Group058.pdf) · [Source code](CS301_Project_Supplementary_Materials_Group058/Source_Codes/) · [Experimental results](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/)
 
-For example, take the corners of a square A(0,0), B(4,0), C(4,4), D(0,4) and an interior point E(1,2). Following A → B → C → D → E → A gives an area of 14. Moving E between B and C gives A → B → E → C → D → A, with an area of 10. The same points can enclose different areas.
+## Why the order matters
 
-## Local demo
+A valid polygon visits each point exactly once and returns to the starting point. Edges can meet only at the shared endpoint of consecutive edges. The challenge is choosing the order of the vertices.
 
-Use Python 3.11 or later. The solvers and tests use only the standard library.
+Consider a square with corners A(0, 0), B(4, 0), C(4, 4) and D(0, 4). An extra point E(1, 2) must also lie on the boundary. The original square encloses 16 square units.
 
-```sh
-cd CS301_Project_Supplementary_Materials_Group058/Source_Codes
-python3 polygon.py 5 --seed 58509 --exact
-python3 -m unittest discover -s tests -v
-```
+| Visiting order | Edge replaced by a detour through E | Area removed | Area enclosed |
+| --- | --- | ---: | ---: |
+| A → B → C → D → E → A | Left edge | 2 | 14 |
+| A → B → E → C → D → A | Right edge | 6 | 10 |
 
-The exact search checks one orientation of each cycle and minimizes the shoelace area. The baseline keeps the smallest of eight sweep polygons. Small sets use bounded reversals and vertex relocation. Large sets use dynamic programming to combine noninterfering chain swaps. The demo shows a 9.22-fold baseline area ratio falling to 1.00 after local search.
+E lies farther from the right edge, so the second detour cuts out a larger triangle. Both polygons are valid, but only the second meets an area limit of 10. Asking whether any polygon meets a given limit is the **decision problem**. Finding the smallest possible area is the **optimization problem**.
 
-## Suggested division for review and presentation
+## How the algorithms work
 
-| Member | Responsibility | Sections |
-| --- | --- | --- |
-| Person1 | Explain the problem, hardness proof, geometry checks and exhaustive search. Verify small optima. | 1, 2.1, 3.1 |
-| Person2 | Demonstrate sweeps and local improvements, prove validity and explain functional testing. | 2.2, 3.2, 7 |
-| Person3 | Explain the generator, confidence intervals, fitted curve and quality comparison. | 4, 5, 6 |
-| Everyone | Discuss limitations and review the final submission. | 8 |
+**Exact search.** The solver fixes one starting vertex and skips reversed copies of the same cycle. It rejects crossings and overlaps, then uses the shoelace formula to calculate each valid polygon’s area. The smallest area is the true minimum. Even after removing duplicates, 10 points leave 181,440 candidate cycles. This factorial growth limits exact comparisons to small inputs.
 
-## Files and results
+**Directional sweeps.** The baseline sorts the points along eight different directions. For each direction, a line through the two extreme points divides the others into two groups. The solver follows one side in sorted order and returns along the other. Each chain advances in one direction, and the chains meet only at their endpoints. The solver keeps the smallest of the eight polygons.
 
-- [Report](CS301_Project_Report_Group058.pdf) and [presentation](CS301_Project_Presentation_Group058.pdf)
-- [Reproduction instructions](CS301_Project_Supplementary_Materials_Group058/Source_Codes/RUN.md) for polygon.py, measure.py and publish.py
-- [Experiment results](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/) include the uniform holdout, structured cases and randomized timing blocks. Local search matched 178 of 210 fresh uniform optima, versus 62 for the baseline.
+**Improving the best sweep.** The solver chooses an improvement method based on the number of points.
 
-## Lecture alignment
+- **Up to 24 points**, local search tries reversing short sections of the polygon and moving individual vertices. Each round accepts the largest area reduction that preserves a valid polygon.
+- **Above 24 points**, the solver considers swapping the middle two vertices of each four-vertex section along a chain. Dynamic programming selects the combination of compatible swaps that saves the most area. This step takes linear time after sorting.
 
-The report connects test design and confidence intervals to Lecture 10, dynamic programming to Lecture 12, segment intersection to Lecture 15 and deterministic versus randomized behavior to Lecture 16. The seven-point chain example is an isolated subroutine test.
+Both methods start from a valid polygon and preserve or reduce its area. Neither guarantees the global minimum.
 
-- [Measured coverage](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/coverage.txt) covers the solver, measurement code and configuration. The [detailed results](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/coverage.json) separate statements from branch destinations.
-- [Direct Student intervals](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/direct.csv) and [batch intervals](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/timing.csv) use the same recorded timings.
-- [Setup, coverage and full replay commands](CS301_Project_Supplementary_Materials_Group058/Source_Codes/RUN.md) use the pinned dependencies in `requirements.txt`. The [full replay](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/replay.txt) confirmed both solver areas and vertex sets across 1,760 inputs.
+## What the experiments showed
 
-## Submission
+For small inputs, the exact solver gave a reference area for every point set. The **area gap** measures how much larger a solution is than that minimum, expressed as a percentage of the minimum.
 
-Set the CS301_NAMES environment variable to the three real names, rebuild the PDFs and review the names. From the repository root run `python3 package_submission.py`. One member uploads the resulting CS301_Project_Submission_Group058.zip to SUCourse. The archive contains both PDFs and CS301_Project_Supplementary_Materials_Group058 with Source_Codes and Experiment_Results.
+| Method | Exact minima reached | Mean area gap |
+| --- | ---: | ---: |
+| Directional sweeps | 62 of 210 | 64.71% |
+| Sweeps followed by local search | 178 of 210 | 3.64% |
+
+The study used 30 uniform random sets at each size from 4 through 10 points. Local search reached every minimum at 4 and 5 points, and 15 of 30 at 10 points. A separate evaluation covered 40 clustered, nearly collinear, convex and grid inputs.
+
+For larger inputs, the comparison measured area saved relative to the sweep baseline, since the exact minimum was unknown. At **30,000 points**, chain optimization reduced area by **13.15% on average** across 160 paired inputs. Mean runtime increased from **226 ms to 269 ms**.
+
+## Verification
+
+A second exhaustive search confirmed all 250 small-instance minima. The test suite also checks geometric edge cases, every feasible subset of a 3 × 3 grid, and the dynamic programming results against exhaustive choices on short chains. Replaying all 1,760 timing inputs reproduced the recorded areas and vertex sets for both solvers.
+
+The [reproduction guide](CS301_Project_Supplementary_Materials_Group058/Source_Codes/RUN.md) contains the setup, test and experiment commands.
