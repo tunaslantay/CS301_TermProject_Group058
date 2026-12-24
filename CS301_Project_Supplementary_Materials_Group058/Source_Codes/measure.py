@@ -19,7 +19,7 @@ SOLVERS = {'baseline': baseline, 'improved': heuristic}
 
 
 def lecture_intervals(rows):
-    """Lecture 10, slides 14-17. Each timed call is one observation."""
+    """Student t interval. Each timed call is one observation."""
     for n in SIZES:
         for method in SOLVERS:
             times = [int(r['ns']) / 1e6 for r in rows

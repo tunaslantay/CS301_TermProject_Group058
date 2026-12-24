@@ -166,11 +166,14 @@ def optimize_chain(chain, sign):
     return chain, moves
 
 
-def solve(points):
-    """Return cycle, area, stopping condition and accepted move count."""
+def solve(points, limit=LOCAL_LIMIT):
+    """Return cycle, area, stopping condition and accepted move count.
+
+    Inputs with more than limit points use the chain DP. limit=0 forces it.
+    """
     p, area, cut = best_sweep(points)
     n = len(p)
-    if n > LOCAL_LIMIT:
+    if n > limit:
         sign = 1 if sum(cross((0,0),p[i-1],v) for i,v in enumerate(p)) > 0 else -1
         first, a = optimize_chain(p[:cut+1], sign)
         second, b = optimize_chain(p[cut:]+p[:1], sign)

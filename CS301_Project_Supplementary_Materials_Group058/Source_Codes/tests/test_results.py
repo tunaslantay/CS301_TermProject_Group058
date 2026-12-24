@@ -115,6 +115,20 @@ class Results(unittest.TestCase):
                 self.assertLessEqual(exact,a)
                 self.assertLessEqual(a,float(row['baseline']))
 
+    def test_chain_quality(self):
+        # The chain DP is also compared with the exact minimum on small sets.
+        rows = read(folder/'quality.csv')
+        for row,saved in zip(rows, read(folder/'chain_quality.csv'), strict=True):
+            points = dataset(row['group'],int(row['n']),int(row['seed']))
+            cycle,area,stop,moves = solve(points, limit=0)
+            self.assertTrue(is_valid_polygon(points,cycle))
+            self.assertEqual(stop,'chain DP')
+            self.assertEqual((row['seed'],row['exact']),(saved['seed'],saved['exact']))
+            self.assertEqual((float(saved['chain']),int(saved['moves'])),(area,moves))
+            self.assertAlmostEqual(float(saved['chain_gap']),100*(float(area)/float(row['exact'])-1))
+            self.assertLessEqual(float(row['exact']),area)
+            self.assertLessEqual(area,float(row['baseline']))
+
     def test_seed_uniqueness(self):
         seeds = [seed_for('timing',n,b) for n in SIZES for b in range(1,max(CRITICAL)+1)]
         seeds.extend(s for _,_,s in instances())

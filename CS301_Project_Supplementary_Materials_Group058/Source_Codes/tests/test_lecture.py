@@ -1,4 +1,4 @@
-"""Lecture 10 black-box partitions and white-box decision tests."""
+"""Black-box equivalence classes and white-box decision tests."""
 import csv
 import io
 import math
@@ -18,7 +18,7 @@ import polygon
 
 class Specifications(unittest.TestCase):
     def test_segments(self):
-        # Lecture 15, pp. 18-21: include contact and collinear overlap.
+        # Include endpoint contact and collinear overlap.
         cases = [
             ((0,0),(4,4),(0,4),(4,0),True),
             ((0,0),(2,0),(2,0),(3,1),True),
