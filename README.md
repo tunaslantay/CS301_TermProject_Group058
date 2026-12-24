@@ -1,52 +1,50 @@
 # Minimum Area Polygonization
 
-**CS301 Term Project · Group 058 · Fall 2026–2027**
+CS301 Term Project, Group 058, 2026-2027 Fall
 
-How little area can a polygon enclose if its boundary has to visit every point in a given set? This project compares an exact search with two faster ways to find a small polygon. On 210 random point sets small enough to solve exactly, local search reduced the average area gap from **64.71% to 3.64%**.
+Mehmet Tuna Aslantay, Barış Mert Türegün, Helin Yağmur Çağine
 
-[Project report](CS301_Project_Report_Group058.pdf) · [Presentation](CS301_Project_Presentation_Group058.pdf) · [Source code](CS301_Project_Supplementary_Materials_Group058/Source_Codes/) · [Experimental results](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/)
+Given a set of points in the plane, we want to connect all of them into a simple polygon with the smallest possible area. The problem is NP-hard. We implemented a brute force algorithm that always finds the minimum, and a heuristic that is fast but does not always find it.
 
-## Why the order matters
+- [Project report](CS301_Project_Report_Group058.pdf)
+- [Presentation](CS301_Project_Presentation_Group058.pdf)
+- [Source codes](CS301_Project_Supplementary_Materials_Group058/Source_Codes/)
+- [Experiment results](CS301_Project_Supplementary_Materials_Group058/Experiment_Results/evaluation/)
 
-A valid polygon visits each point exactly once and returns to the starting point. Edges can meet only at the shared endpoint of consecutive edges. The challenge is choosing the order of the vertices.
+## Algorithms
 
-Consider a square with corners A(0, 0), B(4, 0), C(4, 4) and D(0, 4). An extra point E(1, 2) must also lie on the boundary. The original square encloses 16 square units.
+**Brute force.** Tries all orders of the points, rejects the ones with crossing edges and keeps the smallest area. It takes Θ(n!) time, so we use it only up to 10 points.
 
-| Visiting order | Edge replaced by a detour through E | Area removed | Area enclosed |
-| --- | --- | ---: | ---: |
-| A → B → C → D → E → A | Left edge | 2 | 14 |
-| A → B → E → C → D → A | Right edge | 6 | 10 |
+**Heuristic.** First it sorts the points in 8 directions and builds one simple polygon for each direction. Then it improves the smallest one:
 
-E lies farther from the right edge, so the second detour cuts out a larger triangle. Both polygons are valid, but only the second meets an area limit of 10. Asking whether any polygon meets a given limit is the **decision problem**. Finding the smallest possible area is the **optimization problem**.
+- up to 24 points: local search with small changes (reversing a group of vertices or moving one vertex)
+- more than 24 points: a dynamic programming method that selects the best set of neighbor swaps on the two chains of the polygon
 
-## How the algorithms work
+It always returns a simple polygon and takes Θ(n log n) time.
 
-**Exact search.** The solver fixes one starting vertex and skips reversed copies of the same cycle. It rejects crossings and overlaps, then uses the shoelace formula to calculate each valid polygon’s area. The smallest area is the true minimum. Even after removing duplicates, 10 points leave 181,440 candidate cycles. This factorial growth limits exact comparisons to small inputs.
+## Results
 
-**Directional sweeps.** The baseline sorts the points along eight different directions. For each direction, a line through the two extreme points divides the others into two groups. The solver follows one side in sorted order and returns along the other. Each chain advances in one direction, and the chains meet only at their endpoints. The solver keeps the smallest of the eight polygons.
+Gap to the minimum area on 210 random inputs with 4 to 10 points:
 
-**Improving the best sweep.** The solver chooses an improvement method based on the number of points.
-
-- **Up to 24 points**, local search tries reversing short sections of the polygon and moving individual vertices. Each round accepts the largest area reduction that preserves a valid polygon.
-- **Above 24 points**, the solver considers swapping the middle two vertices of each four-vertex section along a chain. Dynamic programming selects the combination of compatible swaps that saves the most area. This step takes linear time after sorting.
-
-Both methods start from a valid polygon and preserve or reduce its area. Neither guarantees the global minimum.
-
-## What the experiments showed
-
-For small inputs, the exact solver gave a reference area for every point set. The **area gap** measures how much larger a solution is than that minimum, expressed as a percentage of the minimum.
-
-| Method | Exact minima reached | Mean area gap |
+| Method | Optimal solutions | Mean gap |
 | --- | ---: | ---: |
-| Directional sweeps | 62 of 210 | 64.71% |
-| Sweeps followed by local search | 178 of 210 | 3.64% |
+| Sweep only | 62 / 210 | 64.71% |
+| Sweep + chain DP | 82 / 210 | 41.42% |
+| Sweep + local search | 178 / 210 | 3.64% |
 
-The study used 30 uniform random sets at each size from 4 through 10 points. Local search reached every minimum at 4 and 5 points, and 15 of 30 at 10 points. A separate evaluation covered 40 clustered, nearly collinear, convex and grid inputs.
+The heuristic solves 30,000 points in about 0.27 seconds. For large inputs it uses the chain DP, so the 3.64% gap is only valid for small inputs.
 
-For larger inputs, the comparison measured area saved relative to the sweep baseline, since the exact minimum was unknown. At **30,000 points**, chain optimization reduced area by **13.15% on average** across 160 paired inputs. Mean runtime increased from **226 ms to 269 ms**.
+## How to run
 
-## Verification
+See [RUN.md](CS301_Project_Supplementary_Materials_Group058/Source_Codes/RUN.md) for the tests and experiments.
 
-A second exhaustive search confirmed all 250 small-instance minima. The test suite also checks geometric edge cases, every feasible subset of a 3 × 3 grid, and the dynamic programming results against exhaustive choices on short chains. Replaying all 1,760 timing inputs reproduced the recorded areas and vertex sets for both solvers.
+To build the report and the presentation again, run these in `Source_Codes`:
 
-The [reproduction guide](CS301_Project_Supplementary_Materials_Group058/Source_Codes/RUN.md) contains the setup, test and experiment commands.
+    python3 -m pip install -r requirements.txt reportlab==4.4.10
+    python3 publish.py evaluation
+
+To create the zip file for SUCourse, run this in the main folder:
+
+    python3 package_submission.py
+
+The folders `original`, `pilot`, `paired` and `first80` are older runs. They are not used in the report and are not added to the zip.
