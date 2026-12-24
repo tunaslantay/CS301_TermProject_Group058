@@ -492,7 +492,9 @@ table(f'Number of optimal solutions (out of {trials}) and mean gap for each inpu
       [35]+[70]*6)
 figure('gap', 'Mean gap to the optimum for the three versions.')
 p(f'The local search finds the optimum in {hits["improved"]} of {total} inputs and its mean gap is '
-  f'{averages["improved"]:.2f}%. It is always optimal for 4 and 5 points, but the quality gets worse as n grows. '
+  f'{averages["improved"]:.2f}%. It found the optimum on all {trials} four-point inputs and all {trials} '
+  'five-point inputs we tested. This does not guarantee optimality for every input of either size. '
+  'The observed mean gap generally increases with n. '
   f'For {n_small} points it finds the optimum in {gaps["improved"][n_small].count(0)} of {trials} inputs. The '
   f'chain DP is clearly weaker. It is better than the sweep alone, but its mean gap is {averages["chain"]:.2f}%, '
   f'and at {n_small} points it is {mean(gaps["chain"][n_small]):.1f}%. The reason is that the chain DP can only '
