@@ -13,13 +13,19 @@ for kind in ("Report", "Presentation"):
     else:
         missing.append(pdf.name)
 
-# Older runs and the scripts that only draw the PDF files are not submitted.
-skip = {"publish.py", "figures.py", "fonts"}
+# Include the full build tools and the final evaluation, excluding older runs.
+source = materials / "Source_Codes"
+for name in ("publish.py", "figures.py", "requirements.txt", "RUN.md",
+             "fonts/LiberationSans-Regular.ttf", "fonts/LiberationSans-Bold.ttf",
+             "fonts/LICENSE"):
+    path = source / name
+    if not path.is_file() or path.is_symlink() or not path.stat().st_size:
+        missing.append(name)
 for folder in ("Source_Codes", "Experiment_Results/evaluation"):
     directory = materials / folder
     entries = [
         path for path in sorted(directory.rglob("*"))
-        if not any(part.startswith(".") or part in {"__pycache__", "venv"} | skip
+        if not any(part.startswith(".") or part in {"__pycache__", "venv"}
                    for part in path.relative_to(directory).parts)
         and path.is_file() and not path.is_symlink()
         and path.suffix not in {".pyc", ".pyo"} and path.stat().st_size

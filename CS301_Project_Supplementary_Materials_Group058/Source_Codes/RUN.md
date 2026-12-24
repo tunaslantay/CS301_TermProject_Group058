@@ -1,10 +1,24 @@
 # How to run
 
-Python 3.11 or newer is needed. The algorithms and experiments only use the standard library. The coverage report needs coverage.py:
+Extract the entire ZIP and run the commands below from `CS301_Project_Supplementary_Materials_Group058/Source_Codes`. Use Python 3.11 or newer. The algorithms, experiments and unit tests use only the standard library.
 
+## Set up the build environment
+
+Install coverage.py for coverage measurement and ReportLab for PDF generation. The pinned versions are in `requirements.txt`. Installation needs internet access unless the packages are cached. The Liberation Sans fonts and license are included in `fonts/` and need no system installation.
+
+    python3 -m venv .venv
+    source .venv/bin/activate
     python3 -m pip install -r requirements.txt
 
-Run all commands in the `Source_Codes` folder. On Windows, use `python` instead of `python3`.
+On Windows PowerShell, use `python` instead of `python3` and activate with `.\.venv\Scripts\Activate.ps1`.
+
+## Rebuild the report, presentation and figures
+
+Use a spare extraction if you want to preserve the original files. This command uses the saved measurements, runs the tests with coverage and overwrites the two PDFs at the ZIP root. It also refreshes the graphs, `direct.csv`, `savings.csv` and test and coverage files under `Experiment_Results/evaluation`.
+
+    python3 publish.py evaluation
+
+To reuse the included test and coverage results, run `python3 publish.py evaluation --no-tests` instead. Neither command repeats the timing experiments.
 
 ## Files
 
@@ -16,6 +30,8 @@ Run all commands in the `Source_Codes` folder. On Windows, use `python` instead 
 | chain_quality.py | compares the chain DP with the optimum on the small inputs |
 | replay.py | runs the saved seeds again and compares the areas |
 | check_coverage.py | runs the tests and measures the coverage |
+| publish.py | builds the report, presentation and graphs |
+| figures.py | loads the saved data, calculates statistics and draws the figures for publish.py |
 | tests/ | automatic tests |
 
 ## Small example
@@ -39,6 +55,8 @@ This prints the area and the vertex order of the sweep (baseline), the heuristic
     python3 chain_quality.py newrun
 
 The results are written to `Experiment_Results/newrun`. An existing folder is never overwritten. The areas will be the same, but the running times depend on the computer.
+
+After both commands finish, use `python3 publish.py newrun` to build the PDFs from the new measurements. This replaces the same two PDFs at the ZIP root.
 
 ## Result files (Experiment_Results/evaluation)
 

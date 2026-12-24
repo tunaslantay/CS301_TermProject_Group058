@@ -40,7 +40,7 @@ See [RUN.md](CS301_Project_Supplementary_Materials_Group058/Source_Codes/RUN.md)
 
 To build the report and the presentation again, run these in `Source_Codes`:
 
-    python3 -m pip install -r requirements.txt reportlab==4.4.10
+    python3 -m pip install -r requirements.txt
     python3 publish.py evaluation
 
 To create the zip file for SUCourse, run this in the main folder:
